@@ -24,17 +24,29 @@ UI in Spanish, English, Portuguese and French.
   folders under your home folder (or the folders you list) — `target/` of cargo / maven,
   `node_modules/`, `.next/`, Gradle's `.gradle/` and `build/`, Xcode's `DerivedData` — groups
   them by project (the git root above them) with size and when the project last changed, and
-  lists a few exact caches (npm, pnpm, Gradle) and standalone cargo target folders such as
-  `~/.cache/<app>-target`. Each row says what it is and what happens if it goes. **Nothing is
-  pre-selected.** Never offered, by any rule: tool settings and installs (every hidden folder in
+  lists exact regenerable caches that exist on this computer: npm, pnpm, Gradle, Cargo
+  (`~/.cargo/registry/cache`, `registry/src`, `git/checkouts` only), pip, uv, Go
+  (build cache and `~/go/pkg/mod`), Yarn, Bun (`~/.bun/install/cache` only), Playwright and
+  Puppeteer browsers, Homebrew downloads, Xcode device support and simulator caches, browser
+  caches (Chrome, Brave, Edge, Arc, Firefox's `cache2` — never profiles, history or logins),
+  the `Cache` / `Code Cache` / `GPUCache` folders of Slack, Discord and VS Code, Ollama models
+  and Hugging Face's hub, standalone cargo target folders such as `~/.cache/<app>-target`, and
+  old installers (`.dmg`, `.pkg`, `.mpkg`, `.iso`; `.msi`/`.exe` on Windows, `.AppImage`/`.deb`/`.rpm`
+  on Linux) lying directly in `~/Downloads`, over 20 MB and untouched for 30+ days. Each row
+  says what it is, what happens if it goes, and a badge: **safe** (its tool refills it),
+  **rebuild** (the next build or install brings it back) or **careful** (models and installers:
+  slow or manual to get back). **Nothing is pre-selected**; *Select safe + rebuild* ticks every
+  listed row except careful ones, and *Only projects untouched 90+ days* hides recent projects.
+  Never offered, by any rule: tool settings and installs (every hidden folder in
   your home — `~/.config`, `~/.local`, `~/.claude`, `~/.codex`, `~/.opencode`, `~/.vscode-server`,
-  `~/.cargo`, `~/.nvm`, `~/.ssh`… — except those exact caches), `~/Library` (except Xcode's
-  DerivedData and pnpm's store), cloud folders (iCloud Drive, OneDrive, Dropbox…), app bundles,
+  `~/.cargo`, `~/.nvm`, `~/.ssh`, `~/.ollama`… — except those exact caches), `~/Library` (except
+  those exact cache folders), cloud folders (iCloud Drive, OneDrive, Dropbox…), app bundles,
   system folders, whole user folders (Documents, Downloads…) and projects themselves — only build
   folders inside them, and `node_modules` only next to a `package.json`. Cleanup moves the
-  folders to the Trash after listing every path and size and asking a second time; each folder
-  is checked again right before (still that kind of build folder, not protected, not a link,
-  and in a git repository ignored entirely by git). With [rama](https://github.com/otherwisetech/rama-rs)
+  items to the Trash after listing every path and size and asking a second time; each one
+  is checked again right before (still that kind of build folder or that exact cache, not
+  protected, not a link, in a git repository ignored entirely by git; an installer must still be
+  an old, large file directly in Downloads). With [rama](https://github.com/otherwisetech/rama-rs)
   installed, git projects get *Open in rama* and the worktrees rama knows are marked.
 
 ## Download

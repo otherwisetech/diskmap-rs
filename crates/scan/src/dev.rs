@@ -1,7 +1,9 @@
 //! Developer projects: regenerable build folders (`target/`, `node_modules/`, `.next/`, Gradle's
 //! `.gradle/` and `build/`, `DerivedData`) under some roots, grouped by project (the git root
 //! above them, else the folder holding them) with sizes and the project's last change; plus the
-//! package caches and standalone cargo target folders in the home folder. Never follows
+//! exact regenerable caches of [`crate::safety::HOME_CACHE_ALLOW`] (package managers, test
+//! browsers, Xcode, browser and Electron caches, models), standalone cargo target folders and old
+//! installer files directly in `~/Downloads`; each kind has a [`Risk`]. Never follows
 //! symlinks, counts hard links once. Read-only except [`delete`], which re-checks everything.
 //! Nothing [`crate::safety::protected`] is ever searched, reported or deleted: tool configs and
 //! installs that carry a `node_modules` (`~/.config/opencode`, `~/.vscode-server`…) are not projects.
@@ -15,6 +17,29 @@ use std::sync::atomic::Ordering::Relaxed;
 
 /// Directory depth below a root that is searched for projects.
 const MAX_DEPTH: usize = 14;
+
+/// How much deleting a kind costs, shown as a badge on every row. Nothing is pre-selected;
+/// "Select safe + rebuild" never takes [`Risk::Careful`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Risk {
+    /// A cache its tool refills by itself when it needs it.
+    Safe,
+    /// Comes back with the next build or install, which takes a while.
+    Rebuild,
+    /// Big or slow to get back (models, installers you downloaded): look before removing.
+    Careful,
+}
+
+impl Risk {
+    /// Stable id, for i18n keys (`app.dev.risk.<id>`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Risk::Safe => "safe",
+            Risk::Rebuild => "rebuild",
+            Risk::Careful => "careful",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArtifactKind {
@@ -34,31 +59,124 @@ pub enum ArtifactKind {
     NpmCache,
     PnpmStore,
     GradleCache,
+    /// `~/.cargo/registry/cache` and `~/.cargo/registry/src`.
+    CargoRegistry,
+    /// `~/.cargo/git/checkouts`.
+    CargoGit,
+    PipCache,
+    UvCache,
+    GoBuildCache,
+    /// `~/go/pkg/mod` (its files are read-only; the Trash still takes them).
+    GoModCache,
+    YarnCache,
+    BunCache,
+    PlaywrightBrowsers,
+    PuppeteerBrowsers,
+    HomebrewCache,
+    /// Xcode's iOS / watchOS / tvOS DeviceSupport.
+    DeviceSupport,
+    SimulatorCache,
+    /// A browser's cache folder (never its profile).
+    BrowserCache,
+    /// `Cache`, `Code Cache`, `GPUCache` of an Electron app (Slack, Discord, VS Code).
+    AppCache,
+    OllamaModels,
+    HuggingFace,
+    /// An installer file (`.dmg`, `.pkg`, `.iso`…) directly in `~/Downloads`, big and old.
+    OldInstaller,
 }
 
 impl ArtifactKind {
-    /// Stable id, for i18n keys (`app.dev.kind.<id>`).
+    /// Stable id, for i18n keys (`app.dev.kind.<id>`, `app.dev.why.<id>`).
     pub fn id(self) -> &'static str {
+        use ArtifactKind as K;
         match self {
-            ArtifactKind::Target => "target",
-            ArtifactKind::NodeModules => "node_modules",
-            ArtifactKind::Next => "next",
-            ArtifactKind::Gradle => "gradle",
-            ArtifactKind::GradleBuild => "gradle_build",
-            ArtifactKind::DerivedData => "derived_data",
-            ArtifactKind::StandaloneTarget => "standalone_target",
-            ArtifactKind::NpmCache => "npm_cache",
-            ArtifactKind::PnpmStore => "pnpm_store",
-            ArtifactKind::GradleCache => "gradle_cache",
+            K::Target => "target",
+            K::NodeModules => "node_modules",
+            K::Next => "next",
+            K::Gradle => "gradle",
+            K::GradleBuild => "gradle_build",
+            K::DerivedData => "derived_data",
+            K::StandaloneTarget => "standalone_target",
+            K::NpmCache => "npm_cache",
+            K::PnpmStore => "pnpm_store",
+            K::GradleCache => "gradle_cache",
+            K::CargoRegistry => "cargo_registry",
+            K::CargoGit => "cargo_git",
+            K::PipCache => "pip_cache",
+            K::UvCache => "uv_cache",
+            K::GoBuildCache => "go_build",
+            K::GoModCache => "go_mod",
+            K::YarnCache => "yarn_cache",
+            K::BunCache => "bun_cache",
+            K::PlaywrightBrowsers => "playwright",
+            K::PuppeteerBrowsers => "puppeteer",
+            K::HomebrewCache => "homebrew",
+            K::DeviceSupport => "device_support",
+            K::SimulatorCache => "simulator_cache",
+            K::BrowserCache => "browser_cache",
+            K::AppCache => "app_cache",
+            K::OllamaModels => "ollama_models",
+            K::HuggingFace => "huggingface",
+            K::OldInstaller => "old_installer",
         }
     }
 
-    /// Downloaded packages shared by every project: regenerable, but re-downloading costs.
-    pub fn is_download_cache(self) -> bool {
-        matches!(self, ArtifactKind::NpmCache | ArtifactKind::PnpmStore | ArtifactKind::GradleCache)
+    pub fn risk(self) -> Risk {
+        use ArtifactKind as K;
+        match self {
+            K::NpmCache
+            | K::PnpmStore
+            | K::GradleCache
+            | K::CargoRegistry
+            | K::CargoGit
+            | K::PipCache
+            | K::UvCache
+            | K::YarnCache
+            | K::BunCache
+            | K::HomebrewCache
+            | K::SimulatorCache
+            | K::BrowserCache
+            | K::AppCache => Risk::Safe,
+            K::Target
+            | K::NodeModules
+            | K::Next
+            | K::Gradle
+            | K::GradleBuild
+            | K::DerivedData
+            | K::StandaloneTarget
+            | K::GoBuildCache
+            | K::GoModCache
+            | K::PlaywrightBrowsers
+            | K::PuppeteerBrowsers
+            | K::DeviceSupport => Risk::Rebuild,
+            K::OllamaModels | K::HuggingFace | K::OldInstaller => Risk::Careful,
+        }
     }
 
-    pub const ALL: [ArtifactKind; 10] = [
+    /// Output of building (rebuilt, not downloaded again).
+    pub fn is_build_output(self) -> bool {
+        use ArtifactKind as K;
+        matches!(
+            self,
+            K::Target
+                | K::NodeModules
+                | K::Next
+                | K::Gradle
+                | K::GradleBuild
+                | K::DerivedData
+                | K::StandaloneTarget
+                | K::GoBuildCache
+        )
+    }
+
+    /// Anything not built here: downloaded packages, browsers, models, installers. Removing it
+    /// means downloading again.
+    pub fn is_download_cache(self) -> bool {
+        !self.is_build_output()
+    }
+
+    pub const ALL: [ArtifactKind; 28] = [
         ArtifactKind::Target,
         ArtifactKind::NodeModules,
         ArtifactKind::Next,
@@ -69,6 +187,24 @@ impl ArtifactKind {
         ArtifactKind::NpmCache,
         ArtifactKind::PnpmStore,
         ArtifactKind::GradleCache,
+        ArtifactKind::CargoRegistry,
+        ArtifactKind::CargoGit,
+        ArtifactKind::PipCache,
+        ArtifactKind::UvCache,
+        ArtifactKind::GoBuildCache,
+        ArtifactKind::GoModCache,
+        ArtifactKind::YarnCache,
+        ArtifactKind::BunCache,
+        ArtifactKind::PlaywrightBrowsers,
+        ArtifactKind::PuppeteerBrowsers,
+        ArtifactKind::HomebrewCache,
+        ArtifactKind::DeviceSupport,
+        ArtifactKind::SimulatorCache,
+        ArtifactKind::BrowserCache,
+        ArtifactKind::AppCache,
+        ArtifactKind::OllamaModels,
+        ArtifactKind::HuggingFace,
+        ArtifactKind::OldInstaller,
     ];
 }
 
@@ -149,28 +285,158 @@ pub fn classify(dir: &Path) -> Option<ArtifactKind> {
 
 pub use crate::safety::{PROJECT_MARKERS, looks_like_project};
 
-/// The caches looked for in the home folder. Only exact, regenerable cache folders: never a
-/// tool's install or config (`~/.cargo` and `~/.local` hold binaries and settings too).
+/// The kind of a [`crate::safety::HOME_CACHE_ALLOW`] entry.
+pub fn cache_kind(entry: &str) -> Option<ArtifactKind> {
+    use ArtifactKind as K;
+    let last = entry.rsplit('/').next().unwrap_or(entry);
+    Some(match entry {
+        ".npm/_cacache" | "AppData/Local/npm-cache/_cacache" => K::NpmCache,
+        ".pnpm-store" | "Library/pnpm/store" | "AppData/Local/pnpm/store" => K::PnpmStore,
+        ".gradle/caches" => K::GradleCache,
+        "Library/Developer/Xcode/DerivedData" => K::DerivedData,
+        ".cargo/registry/cache" | ".cargo/registry/src" => K::CargoRegistry,
+        ".cargo/git/checkouts" => K::CargoGit,
+        "Library/Caches/pip" | ".cache/pip" | "AppData/Local/pip/cache" => K::PipCache,
+        ".cache/uv" | "Library/Caches/uv" | "AppData/Local/uv/cache" => K::UvCache,
+        "Library/Caches/go-build" | ".cache/go-build" | "AppData/Local/go-build" => K::GoBuildCache,
+        "go/pkg/mod" => K::GoModCache,
+        "Library/Caches/Yarn" | ".cache/yarn" | "AppData/Local/Yarn/Cache" => K::YarnCache,
+        ".bun/install/cache" => K::BunCache,
+        "Library/Caches/ms-playwright" | ".cache/ms-playwright" | "AppData/Local/ms-playwright" => {
+            K::PlaywrightBrowsers
+        }
+        ".cache/puppeteer" => K::PuppeteerBrowsers,
+        "Library/Caches/Homebrew" | ".cache/Homebrew" => K::HomebrewCache,
+        "Library/Developer/CoreSimulator/Caches" => K::SimulatorCache,
+        ".ollama/models" => K::OllamaModels,
+        ".cache/huggingface/hub" => K::HuggingFace,
+        _ if entry.ends_with(" DeviceSupport") && entry.starts_with("Library/Developer/Xcode/") => {
+            K::DeviceSupport
+        }
+        _ if entry.starts_with("Library/Caches/") || entry.starts_with(".cache/") => {
+            K::BrowserCache
+        }
+        _ if matches!(last, "Cache" | "Code Cache" | "GPUCache") => K::AppCache,
+        _ => return None,
+    })
+}
+
+/// `home/<entry>` with each `*` component expanded to the real folders there (no links).
+fn expand(home: &Path, entry: &str) -> Vec<PathBuf> {
+    let mut out = vec![home.to_path_buf()];
+    for part in entry.split('/') {
+        if part != "*" {
+            out.iter_mut().for_each(|p| p.push(part));
+            continue;
+        }
+        let mut next = Vec::new();
+        for p in &out {
+            let Ok(rd) = fs::read_dir(p) else { continue };
+            for e in rd.flatten() {
+                if e.file_type().is_ok_and(|t| t.is_dir())
+                    && !e.file_name().to_string_lossy().starts_with('.')
+                {
+                    next.push(e.path());
+                }
+            }
+        }
+        next.sort();
+        out = next;
+    }
+    out
+}
+
+/// The caches looked for in the home folder: exactly the [`crate::safety::HOME_CACHE_ALLOW`]
+/// folders, never a tool's install or config (`~/.cargo` and `~/.local` hold binaries and
+/// settings too), plus standalone cargo target folders in `~/.cache`.
 pub fn home_caches(home: &Path) -> Vec<(PathBuf, ArtifactKind)> {
-    let mut v: Vec<(PathBuf, ArtifactKind)> = [
-        (".npm/_cacache", ArtifactKind::NpmCache),
-        ("Library/pnpm/store", ArtifactKind::PnpmStore),
-        (".pnpm-store", ArtifactKind::PnpmStore),
-        ("AppData/Local/pnpm/store", ArtifactKind::PnpmStore),
-        ("AppData/Local/npm-cache/_cacache", ArtifactKind::NpmCache),
-        (".gradle/caches", ArtifactKind::GradleCache),
-        ("Library/Developer/Xcode/DerivedData", ArtifactKind::DerivedData),
-    ]
-    .into_iter()
-    .map(|(p, k)| (home.join(p), k))
-    .collect();
+    let mut v: Vec<(PathBuf, ArtifactKind)> = Vec::new();
+    for entry in crate::safety::HOME_CACHE_ALLOW {
+        if let Some(k) = cache_kind(entry) {
+            v.extend(expand(home, entry).into_iter().map(|p| (p, k)));
+        }
+    }
     // `CARGO_TARGET_DIR`s people keep in ~/.cache (`~/.cache/myapp-target`)
     if let Ok(rd) = fs::read_dir(home.join(".cache")) {
-        let mut found: Vec<PathBuf> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && e.file_name().to_string_lossy().contains("target")).map(|e| e.path()).filter(|p| p.join("CACHEDIR.TAG").is_file()).collect();
+        let mut found: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| {
+                e.file_type().is_ok_and(|t| t.is_dir())
+                    && e.file_name().to_string_lossy().contains("target")
+            })
+            .map(|e| e.path())
+            .filter(|p| p.join("CACHEDIR.TAG").is_file())
+            .collect();
         found.sort();
-        v.extend(found.into_iter().map(|p| (p, ArtifactKind::StandaloneTarget)));
+        v.extend(
+            found
+                .into_iter()
+                .map(|p| (p, ArtifactKind::StandaloneTarget)),
+        );
     }
     v.retain(|(p, _)| !crate::safety::protected(p, Some(home)));
+    v
+}
+
+/// Installer files offered from `~/Downloads`, by extension (lowercase).
+#[cfg(target_os = "macos")]
+const INSTALLER_EXTS: &[&str] = &["dmg", "pkg", "mpkg", "iso"];
+#[cfg(windows)]
+const INSTALLER_EXTS: &[&str] = &["dmg", "pkg", "mpkg", "iso", "msi", "exe"];
+#[cfg(not(any(target_os = "macos", windows)))]
+const INSTALLER_EXTS: &[&str] = &["dmg", "pkg", "mpkg", "iso", "appimage", "deb", "rpm"];
+
+/// An installer in `~/Downloads` is offered when bigger than this…
+pub const INSTALLER_MIN_BYTES: u64 = 20 * 1024 * 1024;
+/// …and untouched for this many days.
+pub const INSTALLER_MIN_DAYS: i64 = 30;
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// `path` (with its `symlink_metadata`) is an old installer file directly in `home`'s Downloads:
+/// a regular file (not a link) with an installer extension, over [`INSTALLER_MIN_BYTES`] and not
+/// modified for [`INSTALLER_MIN_DAYS`] days.
+pub fn is_old_installer(path: &Path, md: &fs::Metadata, home: &Path, now: i64) -> bool {
+    let ext_ok = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| INSTALLER_EXTS.contains(&e.to_ascii_lowercase().as_str()));
+    let top_level = path.parent() == Some(home.join(crate::safety::DOWNLOADS).as_path());
+    let m = mtime(md);
+    md.file_type().is_file()
+        && ext_ok
+        && top_level
+        && md.len() > INSTALLER_MIN_BYTES
+        && m > 0
+        && now - m >= INSTALLER_MIN_DAYS * 86_400
+}
+
+/// Old installers directly in `~/Downloads` (never below it), largest first.
+pub fn downloads_installers(home: &Path, now: i64) -> Vec<Artifact> {
+    let Ok(rd) = fs::read_dir(home.join(crate::safety::DOWNLOADS)) else {
+        return Vec::new();
+    };
+    let mut v: Vec<Artifact> = rd
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let md = fs::symlink_metadata(&p).ok()?;
+            (is_old_installer(&p, &md, home, now) && !crate::safety::protected(&p, Some(home)))
+                .then(|| Artifact {
+                    bytes: md.len(),
+                    files: 1,
+                    modified: mtime(&md),
+                    kind: ArtifactKind::OldInstaller,
+                    path: p,
+                })
+        })
+        .collect();
+    v.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
     v
 }
 
@@ -273,7 +539,8 @@ fn visit(ctx: &Ctx, dir: &Path, depth: usize) -> Found {
             continue;
         }
         let p = e.path();
-        if skipped(&name, at_home) || ctx.skip.contains(&p) || crate::safety::protected_tree(&p, ctx.home.as_deref()) {
+        // home caches (`~/go/pkg/mod` is full of other people's projects) are reported as caches
+        if skipped(&name, at_home) || ctx.skip.contains(&p) || crate::safety::protected_tree(&p, ctx.home.as_deref()) || ctx.home.as_deref().is_some_and(|h| crate::safety::is_home_cache(&p, h)) {
             continue;
         }
         match classify(&p) {
@@ -343,6 +610,7 @@ pub fn find(roots: &[PathBuf], home: Option<&Path>, progress: &Progress) -> Repo
     projects.retain(|p| p.bytes > 0);
     projects.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.root.cmp(&b.root)));
     let mut caches: Vec<Artifact> = caches.into_iter().filter(|c| c.bytes > 0).collect();
+    caches.extend(home.as_deref().map(|h| downloads_installers(h, now_secs())).unwrap_or_default());
     caches.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
     Report { projects, caches }
 }
@@ -374,10 +642,12 @@ pub fn git_ignores_all(root: &Path, path: &Path) -> Option<bool> {
 /// ([`crate::safety::protected`]) or holding a project marker, and unless `a.path` is still a real
 /// directory (not a symlink, nothing linked on the way) of `a.kind` — a project build folder
 /// inside `project` (and, in a git repository, entirely ignored by git), or exactly one of the
-/// home caches.
+/// home caches. An [`ArtifactKind::OldInstaller`] must still be a regular file (not a link)
+/// directly in `~/Downloads` that [`is_old_installer`] accepts.
 pub fn delete_with(a: &Artifact, project: Option<&Project>, home: Option<&Path>, remove: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), Refusal> {
     let md = fs::symlink_metadata(&a.path).map_err(|e| Refusal::Failed(e.to_string()))?;
-    if md.file_type().is_symlink() || !md.is_dir() {
+    let want_file = a.kind == ArtifactKind::OldInstaller;
+    if md.file_type().is_symlink() || (if want_file { !md.is_file() || project.is_some() } else { !md.is_dir() }) {
         return Err(Refusal::NotArtifact);
     }
     let real = canonical(&a.path).map_err(|e| Refusal::Failed(e.to_string()))?;
@@ -395,6 +665,12 @@ pub fn delete_with(a: &Artifact, project: Option<&Project>, home: Option<&Path>,
             }
             if p.git && git_ignores_all(&p.root, &real) != Some(true) {
                 return Err(Refusal::Changed);
+            }
+        }
+        None if want_file => {
+            let home = home.ok_or(Refusal::NotArtifact)?;
+            if !is_old_installer(&real, &md, &home, now_secs()) {
+                return Err(Refusal::NotArtifact);
             }
         }
         None => {

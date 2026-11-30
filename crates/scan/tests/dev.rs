@@ -76,8 +76,8 @@ fn finds_build_folders_grouped_by_project() {
     assert!(!loose.git);
     assert_eq!(loose.artifacts.iter().map(|a| a.kind).collect::<Vec<_>>(), [ArtifactKind::GradleBuild, ArtifactKind::Gradle]);
     let caches: Vec<(ArtifactKind, PathBuf)> = r.caches.iter().map(|c| (c.kind, c.path.clone())).collect();
-    // ~/.cargo holds binaries and settings next to its registry: never offered
-    assert_eq!(caches, [(ArtifactKind::StandaloneTarget, home.join(".cache/app-target")), (ArtifactKind::NpmCache, home.join(".npm/_cacache"))]);
+    // ~/.cargo holds binaries and settings next to its registry: only the download cache is offered
+    assert_eq!(caches, [(ArtifactKind::StandaloneTarget, home.join(".cache/app-target")), (ArtifactKind::CargoRegistry, home.join(".cargo/registry/cache")), (ArtifactKind::NpmCache, home.join(".npm/_cacache"))]);
     assert!(r.total() > r.build_bytes() && r.build_bytes() >= app.bytes + loose.bytes);
     // a root inside another is searched once; the same report comes back
     let again = dev::find(&[home.join("code"), home.clone()], Some(&home), &Progress::default());
@@ -193,4 +193,156 @@ fn classify_needs_the_files_next_to_it() {
     assert_eq!(k("f/.gradle"), Some(ArtifactKind::Gradle));
     assert_eq!(k("g/node_modules"), None, "a global install, not a project's");
     assert_eq!(k("h/node_modules"), Some(ArtifactKind::NodeModules));
+}
+
+fn set_age(p: &Path, days: u64) {
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
+    fs::File::options()
+        .write(true)
+        .open(p)
+        .unwrap()
+        .set_modified(t)
+        .unwrap();
+}
+
+/// A sparse file of `len` bytes (no real disk used), `days` old.
+fn installer(p: &Path, len: u64, days: u64) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::File::create(p).unwrap().set_len(len).unwrap();
+    set_age(p, days);
+}
+
+#[test]
+fn old_installers_in_downloads_only() {
+    let (_d, home) = tmp();
+    let dl = home.join("Downloads");
+    let big = dev::INSTALLER_MIN_BYTES + 1;
+    installer(&dl.join("old.dmg"), big, 40);
+    installer(&dl.join("OLD.ISO"), big + 1, 31);
+    installer(&dl.join("new.dmg"), big, 3);
+    installer(&dl.join("small.pkg"), 1_000, 90);
+    installer(&dl.join("notes.pdf"), big, 90);
+    installer(&dl.join("sub/deep.iso"), big, 90);
+    installer(&home.join("Desktop/old.dmg"), big, 90);
+    fs::create_dir_all(dl.join("Folder.dmg")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dl.join("old.dmg"), dl.join("link.dmg")).unwrap();
+    let r = dev::find(&[], Some(&home), &Progress::default());
+    let got: Vec<(ArtifactKind, PathBuf)> =
+        r.caches.iter().map(|c| (c.kind, c.path.clone())).collect();
+    assert_eq!(
+        got,
+        [
+            (ArtifactKind::OldInstaller, dl.join("OLD.ISO")),
+            (ArtifactKind::OldInstaller, dl.join("old.dmg"))
+        ]
+    );
+    assert_eq!(ArtifactKind::OldInstaller.risk(), dev::Risk::Careful);
+    assert!(r.build_bytes() == 0 && r.total() > 2 * dev::INSTALLER_MIN_BYTES);
+
+    let rm = |a: &dev::Artifact, p: Option<&dev::Project>, h: Option<&Path>| {
+        dev::delete_with(a, p, h, |x| fs::remove_file(x).map_err(|e| e.to_string()))
+    };
+    let old = r
+        .caches
+        .iter()
+        .find(|c| c.path.ends_with("old.dmg"))
+        .unwrap()
+        .clone();
+    // re-checked: not a link, not below Downloads, same kind, still old and big, never in a project
+    for (path, kind) in [
+        (dl.join("sub/deep.iso"), ArtifactKind::OldInstaller),
+        (home.join("Desktop/old.dmg"), ArtifactKind::OldInstaller),
+        (dl.join("notes.pdf"), ArtifactKind::OldInstaller),
+        (dl.join("new.dmg"), ArtifactKind::OldInstaller),
+        (dl.join("Folder.dmg"), ArtifactKind::OldInstaller),
+        (dl.join("old.dmg"), ArtifactKind::NpmCache),
+    ] {
+        let a = dev::Artifact {
+            path,
+            kind,
+            ..old.clone()
+        };
+        assert!(rm(&a, None, Some(&home)).is_err(), "{}", a.path.display());
+    }
+    #[cfg(unix)]
+    assert_eq!(
+        rm(
+            &dev::Artifact {
+                path: dl.join("link.dmg"),
+                ..old.clone()
+            },
+            None,
+            Some(&home)
+        ),
+        Err(Refusal::NotArtifact)
+    );
+    let proj = dev::Project {
+        root: dl.clone(),
+        git: false,
+        worktree: false,
+        modified: 0,
+        artifacts: vec![],
+        bytes: 0,
+    };
+    assert_eq!(
+        rm(&old, Some(&proj), Some(&home)),
+        Err(Refusal::NotArtifact)
+    );
+    assert!(rm(&old, None, None).is_err());
+    // opened again since the search: no longer offered
+    set_age(&old.path, 0);
+    assert_eq!(rm(&old, None, Some(&home)), Err(Refusal::NotArtifact));
+    set_age(&old.path, 40);
+    rm(&old, None, Some(&home)).unwrap();
+    assert!(
+        !dl.join("old.dmg").exists()
+            && dl.join("new.dmg").exists()
+            && dl.join("sub/deep.iso").exists()
+    );
+    assert!(dl.is_dir(), "the Downloads folder itself stays");
+}
+
+#[test]
+fn go_modules_are_a_cache_not_projects() {
+    let (_d, home) = tmp();
+    let m = home.join("go/pkg/mod/github.com/x/y@v1.0.0");
+    write(&m.join("go.mod"), 10);
+    write(&m.join("package.json"), 10);
+    write(&m.join("node_modules/a/index.js"), 20_000);
+    let r = dev::find(
+        std::slice::from_ref(&home),
+        Some(&home),
+        &Progress::default(),
+    );
+    assert!(
+        r.projects.is_empty(),
+        "nothing inside ~/go/pkg/mod is a project of yours"
+    );
+    assert_eq!(
+        r.caches
+            .iter()
+            .map(|c| (c.kind, c.path.clone()))
+            .collect::<Vec<_>>(),
+        [(ArtifactKind::GoModCache, home.join("go/pkg/mod"))]
+    );
+    assert_eq!(ArtifactKind::GoModCache.risk(), dev::Risk::Rebuild);
+}
+
+#[test]
+fn every_kind_has_a_risk_and_models_are_careful() {
+    use dev::Risk;
+    for k in ArtifactKind::ALL {
+        assert!(!k.id().is_empty());
+        let _ = k.risk();
+    }
+    assert_eq!(ArtifactKind::NpmCache.risk(), Risk::Safe);
+    assert_eq!(ArtifactKind::BrowserCache.risk(), Risk::Safe);
+    assert_eq!(ArtifactKind::Target.risk(), Risk::Rebuild);
+    assert_eq!(ArtifactKind::OllamaModels.risk(), Risk::Careful);
+    assert_eq!(ArtifactKind::HuggingFace.risk(), Risk::Careful);
+    // every allowed cache entry maps to a kind
+    for e in scan::safety::HOME_CACHE_ALLOW {
+        assert!(dev::cache_kind(e).is_some(), "{e} has no kind");
+    }
 }

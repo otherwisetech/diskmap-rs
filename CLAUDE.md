@@ -6,7 +6,8 @@ Same conventions as genealogy-rs.
 
 ```
 crates/scan   diskmap-scan: walk::scan → Tree (arena, children sorted by size), treemap::layout → Tiles;
-              dev::find → build folders by project + home caches, dev::delete_with;
+              dev::find → build folders by project + home caches + old Downloads installers,
+              each kind with a dev::Risk; dev::delete_with;
               safety::protected = paths never offered for deletion. No UI.
 crates/i18n   diskmap-i18n: embedded translation catalogs, t!/tn!/tv! macros, i18n guard tests
 crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = otherwise-link (links,
@@ -31,7 +32,16 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
   to delete — the Dev view, and any AI assistant / MCP tool added later — must only propose
   `dev::find` results and must check `scan::safety::protected` (hidden home folders, `~/Library`,
   cloud folders, bundles, system, whole user folders, project roots). Nothing is pre-selected.
-  New exceptions go in `safety::HOME_CACHE_ALLOW` with a row in `crates/scan/tests/safety.rs`.
+  New exceptions go in `safety::HOME_CACHE_ALLOW` (exact folders; `*` = one non-hidden folder
+  name, e.g. a Firefox profile) with a kind in `dev::cache_kind` and a row in `CACHE_ROWS` of
+  `crates/scan/tests/safety.rs`; only cache subfolders, never a tool's root (`~/.cargo/bin`,
+  `~/.ollama` keys, browser profiles stay protected). Every `ArtifactKind` has a `Risk` (Safe,
+  Rebuild, Careful) shown as a badge; "Select safe + rebuild" never selects Careful.
+- **The one file exception:** installers (`.dmg .pkg .mpkg .iso`, `.msi .exe` on Windows,
+  `.AppImage .deb .rpm` on Linux) directly in `~/Downloads` (top level only), over 20 MB and
+  unmodified 30+ days, kind `OldInstaller` (Careful). `delete_with` re-checks: same kind, a
+  regular file (not a symlink), still top-level in `~/Downloads`, still old and large. Never
+  widen this to other folders or file types.
 - The scanner never follows symlinks and counts hard links once; keep it that way.
 - Every scan/layout change ships with a test (`crates/scan/tests/scan.rs`, `tests/dev.rs`).
 - rama: "Open in rama" uses `otherwise://rama/repo?path=…`; rama's worktrees come from
