@@ -1515,7 +1515,7 @@ dependencies = [
 
 [[package]]
 name = "diskmap-app"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1542,11 +1542,11 @@ dependencies = [
 
 [[package]]
 name = "diskmap-i18n"
-version = "0.8.0"
+version = "0.8.1"
 
 [[package]]
 name = "diskmap-scan"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "rayon",
  "serde_json",

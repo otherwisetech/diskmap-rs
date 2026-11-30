@@ -185,6 +185,8 @@ fn fake_docker(dir: &Path) -> PathBuf {
     p
 }
 
+// a 64 GiB sparse file: NTFS allocates it, so Unix only (the items are macOS's anyway)
+#[cfg(unix)]
 #[test]
 fn mac_items_from_commands_and_files() {
     let d = tempfile::tempdir().unwrap();
