@@ -60,7 +60,7 @@ struct Ctx<'a> {
 /// Scan `root` (a directory) into a [`Tree`]. Unreadable subdirectories are kept and flagged;
 /// only a root that cannot be read is an error. A cancelled scan returns `ErrorKind::Interrupted`.
 pub fn scan(root: &Path, opts: &Options, progress: &Progress) -> io::Result<Tree> {
-    let root = fs::canonicalize(root)?;
+    let root = crate::dev::canonical(root)?;
     let meta = fs::metadata(&root)?;
     if !meta.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotADirectory, root.display().to_string()));

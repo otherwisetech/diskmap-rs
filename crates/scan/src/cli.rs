@@ -174,25 +174,16 @@ pub struct ScanSummary {
 pub fn summarize(tree: &Tree, top: usize) -> ScanSummary {
     let entry = |id: NodeId| {
         let n = tree.node(id);
-        Entry { path: plain(tree.path(id)), bytes: n.size, dir: n.is_dir() }
+        Entry { path: tree.path(id), bytes: n.size, dir: n.is_dir() }
     };
     let root = tree.node(Tree::ROOT);
     ScanSummary {
-        root: plain(tree.root_path().to_path_buf()),
+        root: tree.root_path().to_path_buf(),
         bytes: root.size,
         files: root.files,
         entries: root.children.iter().take(top).map(|&id| entry(id)).collect(),
         largest_files: tree.largest_files(Tree::ROOT, top).into_iter().map(entry).collect(),
     }
-}
-
-/// Without Windows' `\\?\` verbatim prefix (from `fs::canonicalize`), as people type paths.
-fn plain(p: PathBuf) -> PathBuf {
-    #[cfg(windows)]
-    if let Some(rest) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")).filter(|r| !r.starts_with("UNC")) {
-        return PathBuf::from(rest);
-    }
-    p
 }
 
 /// A JSON string literal.
