@@ -11,7 +11,7 @@ crates/scan   diskmap-scan: walk::scan → Tree (arena, children sorted by size)
               safety::protected = paths never offered for deletion; system::gather = space the treemap
               can't explain + Docker's `system df` (commands through an injected Runner), system::prune;
               cli.rs = headless `diskmap scan|dev|clean` parsing, `clean`'s selection (dev::find
-              results only) and JSON. No UI.
+              results only) and JSON; snapshot + mcp = the AI panel's data and `diskmap mcp` server. No UI.
 crates/i18n   diskmap-i18n: embedded translation catalogs, t!/tn!/tv! macros, i18n guard tests
 crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = otherwise-link (links,
               About's other apps, low-space Today feed); storage.rs = `<data root>/diskmap/` +
@@ -19,6 +19,7 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
               dev.rs = Developer projects view (selection, two-step cleanup, Open in rama);
               system.rs = System space view (read-only items with copyable fixes, Docker prune);
               cli.rs = the subcommands' translated output, y/N on a TTY, then delete_with + Trash
+              agent.rs = AI panel (otherwise-agent-panel, ⌘J): snapshot, cards, Trash
 ```
 
 ## Rules
@@ -52,6 +53,14 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
   unmodified 30+ days, kind `OldInstaller` (Careful). `delete_with` re-checks: same kind, a
   regular file (not a symlink), still top-level in `~/Downloads`, still old and large. Never
   widen this to other folders or file types.
+- **AI assistant** (otherwise-agent-panel, ⌘J): `diskmap mcp --snapshot <file>` (the app binary,
+  `scan/mcp.rs`) reads only the snapshot the window writes into its private session folder
+  (`agent::make_session_dir`, 0700) once a session asked for it: the pruned scan and the Dev
+  projects report with git state; it never writes or deletes anything. `--propose --inbox <dir>` adds
+  `propose_trash`, which accepts only `cleanup_candidates` (report entries `safety::protected`
+  allows); the window shows an Aplicar / Rechazar card listing every folder, re-checks with
+  `dev::delete_with` and moves to the Trash. Agent-facing text is English with `// i18n-ok`;
+  tests use synthetic snapshots in temp dirs (`crates/scan/tests/mcp.rs`).
 - The scanner never follows symlinks and counts hard links once; keep it that way.
 - Every scan/layout change ships with a test (`crates/scan/tests/scan.rs`, `tests/dev.rs`).
 - rama: "Open in rama" uses `otherwise://rama/repo?path=…`; rama's worktrees come from

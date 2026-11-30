@@ -19,6 +19,8 @@ rayon = "1"
 otherwise-link = { git = "https://github.com/otherwisetech/otherwise-link", tag = "v0.7.0" }
 # the family design system: tokens (Inter, type scale, colours) and the shared chrome (MIT/Apache)
 otherwise-ui = { git = "https://github.com/otherwisetech/otherwise-ui", tag = "v0.1.3" }
+# the AI panel (⌘J): the user's own Claude Code / Codex / opencode / Ollama (MIT/Apache)
+otherwise-agent-panel = { git = "https://github.com/otherwisetech/otherwise-agent-panel", tag = "v0.2.0" }
 # GPUI stack, same as genealogy-rs. Git deps move: Cargo.lock pins revs.
 gpui = { git = "https://github.com/zed-industries/zed" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", features = ["font-kit"] }
