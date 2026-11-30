@@ -49,7 +49,7 @@ fn totals_sorting_and_paths() {
     assert_eq!(&*t.node(root.children[0]).name, "big");
     let photo = find(&t, "photo.jpg");
     assert_eq!(t.node(photo).kind, Kind::Image);
-    assert_eq!(t.path(photo), fs::canonicalize(d.path()).unwrap().join("big").join("inner").join("photo.jpg"));
+    assert_eq!(t.path(photo), scan::dev::canonical(d.path()).unwrap().join("big").join("inner").join("photo.jpg"));
     assert_eq!(t.ancestors(photo).len(), 4);
     assert!(t.is_ancestor(find(&t, "big"), photo));
     assert!(!t.is_ancestor(find(&t, "small"), photo));
@@ -106,7 +106,7 @@ fn cancel_and_bad_root() {
 #[test]
 fn skip_list() {
     let d = sample();
-    let opts = Options { skip: vec![fs::canonicalize(d.path()).unwrap().join("big")], ..Options::default() };
+    let opts = Options { skip: vec![scan::dev::canonical(d.path()).unwrap().join("big")], ..Options::default() };
     let t = scan(d.path(), &opts, &Progress::default()).unwrap();
     assert_eq!(t.node(Tree::ROOT).files, 2);
 }
