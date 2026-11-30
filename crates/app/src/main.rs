@@ -3,6 +3,7 @@
 
 mod about;
 mod app;
+mod cli;
 mod dev;
 #[cfg(windows)]
 mod explorer;
@@ -111,6 +112,10 @@ fn scan_path(a: otherwise::Action) -> Option<PathBuf> {
 fn main() {
     storage::migrate_on_startup();
     i18n::set_locale(settings::initial_language(&settings::Settings::load()));
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let Some(code) = cli::run(&args) {
+        std::process::exit(code);
+    }
     let arg = std::env::args().nth(1);
     if matches!(arg.as_deref(), Some("-h" | "--help")) {
         println!("{}", i18n::t!("app.cli.usage"));

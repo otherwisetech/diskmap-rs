@@ -1,0 +1,23 @@
+# Línea de comandos: diskmap scan | dev | clean (sin ventana)
+app.cli.usage = Uso:\n  diskmap [CARPETA]                    abre diskmap (y escanea CARPETA)\n  diskmap scan CARPETA [--json] [--top N]\n                                       total y las N entradas y archivos más grandes (10 por defecto)\n  diskmap dev [--json] [--root DIR]...\n                                       proyectos de desarrollo: carpetas de compilación y cachés con tamaño, tipo, antigüedad y estado de git\n                                       (por defecto: las carpetas guardadas en la vista Proyectos de desarrollo)\n  diskmap clean --kind TIPO... [--older-than DÍAS] [--root DIR]... [--trash]\n                                       carpetas de compilación y cachés de esos tipos (proyectos sin cambios hace DÍAS días).\n                                       Sin --trash solo las lista. Con --trash las lista, pregunta s/N\n                                       y las mueve a la Papelera, revisando de nuevo cada carpeta.\n                                       Ejecútalo sin --kind para ver los tipos.\n\nCódigos de salida: 0 bien, 1 error, 2 uso incorrecto.
+app.cli.error = Error: {detail}
+app.cli.err_unknown = Argumento desconocido: {arg}
+app.cli.err_missing_value = {flag} necesita un valor
+app.cli.err_bad_value = Valor no válido para {flag}: {value}
+app.cli.err_missing_path = diskmap scan necesita una carpeta
+app.cli.err_unknown_kind = Tipo desconocido: {kind}
+app.cli.kinds_title = Elige qué limpiar con --kind (repítelo o sepáralos con comas):
+app.cli.scan_total.one = {path}: {size} en {n} archivo
+app.cli.scan_total.other = {path}: {size} en {n} archivos
+app.cli.scan_entries = Entradas más grandes
+app.cli.scan_files = Archivos más grandes
+app.cli.clean_none = Nada coincide; no hay nada que limpiar.
+app.cli.clean_total.one = {n} carpeta · {size}
+app.cli.clean_total.other = {n} carpetas · {size}
+app.cli.clean_dry_run = Simulación: no se movió nada. Añade --trash para mover estas carpetas a la Papelera.
+app.cli.clean_no_tty = No se movió nada: --trash pide confirmación y necesita una terminal interactiva.
+app.cli.clean_confirm.one = ¿Mover {n} carpeta ({size}) a la Papelera? [s/N]
+app.cli.clean_confirm.other = ¿Mover {n} carpetas ({size}) a la Papelera? [s/N]
+app.cli.clean_yes = s,si,sí,y,yes
+app.cli.clean_cancelled = Cancelado; no se movió nada.
+app.cli.clean_moved = Movido a la Papelera: {size}  {path}

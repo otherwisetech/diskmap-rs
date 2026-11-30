@@ -1,0 +1,23 @@
+# Ligne de commande : diskmap scan | dev | clean (sans fenêtre)
+app.cli.usage = Usage :\n  diskmap [DOSSIER]                    ouvre diskmap (et analyse DOSSIER)\n  diskmap scan DOSSIER [--json] [--top N]\n                                       total et les N plus grandes entrées et fichiers (10 par défaut)\n  diskmap dev [--json] [--root DIR]...\n                                       projets de développement : dossiers de build et caches avec taille, type, âge et état git\n                                       (par défaut : les dossiers enregistrés dans la vue Projets de développement)\n  diskmap clean --kind TYPE... [--older-than JOURS] [--root DIR]... [--trash]\n                                       dossiers de build et caches de ces types (projets inchangés depuis JOURS jours).\n                                       Sans --trash, les liste seulement. Avec --trash, les liste, demande o/N\n                                       et les met à la Corbeille en revérifiant chaque dossier.\n                                       Lancez-le sans --kind pour voir les types.\n\nCodes de sortie : 0 ok, 1 erreur, 2 mauvaise utilisation.
+app.cli.error = Erreur : {detail}
+app.cli.err_unknown = Argument inconnu : {arg}
+app.cli.err_missing_value = {flag} attend une valeur
+app.cli.err_bad_value = Valeur invalide pour {flag} : {value}
+app.cli.err_missing_path = diskmap scan attend un dossier
+app.cli.err_unknown_kind = Type inconnu : {kind}
+app.cli.kinds_title = Choisissez quoi nettoyer avec --kind (répétez-le ou séparez par des virgules) :
+app.cli.scan_total.one = {path} : {size} en {n} fichier
+app.cli.scan_total.other = {path} : {size} en {n} fichiers
+app.cli.scan_entries = Plus grandes entrées
+app.cli.scan_files = Plus grands fichiers
+app.cli.clean_none = Rien ne correspond ; rien à nettoyer.
+app.cli.clean_total.one = {n} dossier · {size}
+app.cli.clean_total.other = {n} dossiers · {size}
+app.cli.clean_dry_run = Simulation : rien n’a été déplacé. Ajoutez --trash pour mettre ces dossiers à la Corbeille.
+app.cli.clean_no_tty = Rien n’a été déplacé : --trash demande une confirmation et nécessite un terminal interactif.
+app.cli.clean_confirm.one = Mettre {n} dossier ({size}) à la Corbeille ? [o/N]
+app.cli.clean_confirm.other = Mettre {n} dossiers ({size}) à la Corbeille ? [o/N]
+app.cli.clean_yes = o,oui,y,yes
+app.cli.clean_cancelled = Annulé ; rien n’a été déplacé.
+app.cli.clean_moved = Mis à la Corbeille : {size}  {path}

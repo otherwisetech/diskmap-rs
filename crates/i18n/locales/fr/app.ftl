@@ -1,4 +1,3 @@
-app.cli.usage = Usage : diskmap [DOSSIER]\nOuvre diskmap et, si un dossier est indiqué, l'analyse.
 app.menu.quit = Quitter diskmap
 app.topbar.open = Choisir un dossier…
 app.topbar.total.one = {size} · {n} fichier
