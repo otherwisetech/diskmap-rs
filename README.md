@@ -48,6 +48,19 @@ UI in Spanish, English, Portuguese and French.
   protected, not a link, in a git repository ignored entirely by git; an installer must still be
   an old, large file directly in Downloads). With [rama](https://github.com/otherwisetech/rama-rs)
   installed, git projects get *Open in rama* and the worktrees rama knows are marked.
+- **System space** (top bar or start screen): the space a scan can't explain, read-only. On
+  macOS: local Time Machine snapshots, swap, a staged macOS update (install it and restart),
+  purgeable space, Docker Desktop's and OrbStack's disk images (allocated vs. maximum size),
+  iPhone/iPad backups (size only), Xcode simulator runtimes and the unified logs; on Linux: swap
+  and the systemd journal. Each has a plain explanation and a command or System Settings path
+  with a *Copy* button; diskmap deletes none of it. Things that don't apply are hidden.
+- **Docker** (in System space, only when `docker` is installed and its daemon answers): what
+  `docker system df` reports, and Docker's own cleanups — build cache (`docker builder prune -a -f`),
+  stopped containers (`docker container prune -f`), unused images (`docker image prune -a -f`,
+  marked *Careful*) and unused volumes (`docker volume prune -a -f`, *Careful*: their data is lost).
+  Nothing is pre-selected; the commands are listed in-app and confirmed again in a native prompt,
+  both saying it **cannot be undone** — Docker deletes them, nothing goes to the Trash. This is
+  diskmap's only permanent delete.
 
 ## Download
 
@@ -112,6 +125,7 @@ Otherwise Technologies' apps share. Everything stays on your computer.
   | `otherwise://diskmap` | brings diskmap to the front |
   | `otherwise://diskmap/scan?path=/Volumes/Backup` | scans that folder or disk (absolute, percent-encoded path) |
   | `otherwise://diskmap/dev` | opens Developer projects |
+  | `otherwise://diskmap/system` | opens System space |
 
   diskmap opens `otherwise://rama/repo?path=…` for *Open in rama*.
 
@@ -154,7 +168,7 @@ On macOS, grant **Full Disk Access** (System Settings → Privacy & Security) to
 
 ```
 crates/scan   diskmap-scan: parallel walker, Tree arena, squarified treemap layout, dev build
-              folders (dev.rs) — no UI
+              folders (dev.rs), system space + Docker (system.rs) — no UI
 crates/i18n   diskmap-i18n: embedded catalogs (es, en, pt, fr) and i18n guard tests
 crates/app    `diskmap` desktop app
 ```

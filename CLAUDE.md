@@ -8,12 +8,14 @@ Same conventions as genealogy-rs.
 crates/scan   diskmap-scan: walk::scan → Tree (arena, children sorted by size), treemap::layout → Tiles;
               dev::find → build folders by project + home caches + old Downloads installers,
               each kind with a dev::Risk; dev::delete_with;
-              safety::protected = paths never offered for deletion. No UI.
+              safety::protected = paths never offered for deletion; system::gather = space the treemap
+              can't explain + Docker's `system df` (commands through an injected Runner), system::prune. No UI.
 crates/i18n   diskmap-i18n: embedded translation catalogs, t!/tn!/tv! macros, i18n guard tests
 crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = otherwise-link (links,
               About's other apps, low-space Today feed); storage.rs = `<data root>/diskmap/` +
               one-time migration from the old config folder; vcity.rs = Vcity invitation;
               dev.rs = Developer projects view (selection, two-step cleanup, Open in rama)
+              system.rs = System space view (read-only items with copyable fixes, Docker prune)
 ```
 
 ## Rules
@@ -23,7 +25,11 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
   change. Untranslatable literals (product name, symbols) end their line with `// i18n-ok`.
   Runtime-built keys need their prefix in `DYNAMIC_PREFIXES` (`app.kind.`, `app.dev.kind.`).
 - Nothing destructive without confirmation: removal goes through the Trash (`trash` crate) after a
-  native prompt. No permanent delete anywhere. Developer projects' cleanup lists every path and
+  native prompt. No permanent delete anywhere, with one narrow exception: System space's Docker
+  cleanups run Docker's own prune commands (`scan::system::Prune`, nothing pre-selected), only
+  after an in-app list of the commands and a native prompt, both saying it cannot be undone.
+  Everything else in System space is read-only (diskmap shows commands, never runs them); tests
+  pass a fake `system::Runner` and never run docker. Developer projects' cleanup lists every path and
   size in-app, then a native prompt, then `scan::dev::delete_with` (the app passes
   `trash::delete`) re-checks protection, kind, symlinks, containment in the project (or the exact
   home cache path) and, in git repositories, that git ignores everything in it. Tests pass a
