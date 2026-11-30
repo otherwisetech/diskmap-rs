@@ -2,12 +2,108 @@
 //! search, its cleanup, or any assistant / MCP tool built on this crate). Tool configs and
 //! installs, hidden folders in the home folder, the system, app bundles, cloud-synced folders
 //! and whole user folders. The only exceptions are the exact regenerable caches in
-//! [`HOME_CACHE_ALLOW`]. Anything that proposes a path for deletion must check [`protected`].
+//! [`HOME_CACHE_ALLOW`] and, as single files, old installers directly in `~/Downloads`
+//! ([`DOWNLOADS`]). Anything that proposes a path for deletion must check [`protected`].
 use std::path::{Component, Path};
 
-/// Hidden or system folders under the home folder that are regenerable caches and may be offered
-/// (`/`-separated, relative to the home folder). Everything else hidden in home is protected.
-pub const HOME_CACHE_ALLOW: &[&str] = &[".npm/_cacache", ".pnpm-store", ".gradle/caches", "Library/pnpm/store", "Library/Developer/Xcode/DerivedData", "AppData/Local/pnpm/store", "AppData/Local/npm-cache/_cacache"];
+/// Regenerable caches under the home folder that may be offered (`/`-separated, relative to the
+/// home folder; a `*` component matches one folder name, e.g. a Firefox profile). These exact
+/// folders and what is inside them are the only way into hidden home folders, `~/Library`,
+/// `~/AppData` and tool folders such as `~/.cargo` (only its download caches, never `bin/` or
+/// `registry/index`), `~/.bun` (only `install/cache`) and `~/.ollama` (only `models`, never its
+/// keys or history). Browser and Electron entries are their cache folders only: never a profile,
+/// history, cookies or logins. Each one has a row in `crates/scan/tests/safety.rs`.
+pub const HOME_CACHE_ALLOW: &[&str] = &[
+    ".npm/_cacache",
+    ".pnpm-store",
+    ".gradle/caches",
+    "Library/pnpm/store",
+    "Library/Developer/Xcode/DerivedData",
+    "AppData/Local/pnpm/store",
+    "AppData/Local/npm-cache/_cacache",
+    // cargo: downloaded crates and git checkouts only
+    ".cargo/registry/cache",
+    ".cargo/registry/src",
+    ".cargo/git/checkouts",
+    // python
+    "Library/Caches/pip",
+    ".cache/pip",
+    "AppData/Local/pip/cache",
+    ".cache/uv",
+    "Library/Caches/uv",
+    "AppData/Local/uv/cache",
+    // go
+    "Library/Caches/go-build",
+    ".cache/go-build",
+    "AppData/Local/go-build",
+    "go/pkg/mod",
+    // yarn, bun
+    "Library/Caches/Yarn",
+    ".cache/yarn",
+    "AppData/Local/Yarn/Cache",
+    ".bun/install/cache",
+    // headless browsers for tests
+    "Library/Caches/ms-playwright",
+    ".cache/ms-playwright",
+    "AppData/Local/ms-playwright",
+    ".cache/puppeteer",
+    // Homebrew downloads
+    "Library/Caches/Homebrew",
+    ".cache/Homebrew",
+    // Xcode device symbols and simulator caches
+    "Library/Developer/Xcode/iOS DeviceSupport",
+    "Library/Developer/Xcode/watchOS DeviceSupport",
+    "Library/Developer/Xcode/tvOS DeviceSupport",
+    "Library/Developer/CoreSimulator/Caches",
+    // browser caches (never profiles)
+    "Library/Caches/Google/Chrome",
+    "Library/Caches/BraveSoftware/Brave-Browser",
+    "Library/Caches/Microsoft Edge",
+    "Library/Caches/Arc",
+    "Library/Caches/company.thebrowser.Browser",
+    "Library/Caches/Firefox/Profiles/*/cache2",
+    ".cache/google-chrome",
+    ".cache/chromium",
+    ".cache/BraveSoftware/Brave-Browser",
+    ".cache/microsoft-edge",
+    ".cache/mozilla/firefox/*/cache2",
+    // Electron apps: their cache subfolders only
+    "Library/Application Support/Slack/Cache",
+    "Library/Application Support/Slack/Code Cache",
+    "Library/Application Support/Slack/GPUCache",
+    "Library/Application Support/discord/Cache",
+    "Library/Application Support/discord/Code Cache",
+    "Library/Application Support/discord/GPUCache",
+    "Library/Application Support/Code/Cache",
+    "Library/Application Support/Code/Code Cache",
+    "Library/Application Support/Code/GPUCache",
+    ".config/Slack/Cache",
+    ".config/Slack/Code Cache",
+    ".config/Slack/GPUCache",
+    ".config/discord/Cache",
+    ".config/discord/Code Cache",
+    ".config/discord/GPUCache",
+    ".config/Code/Cache",
+    ".config/Code/Code Cache",
+    ".config/Code/GPUCache",
+    "AppData/Roaming/Slack/Cache",
+    "AppData/Roaming/Slack/Code Cache",
+    "AppData/Roaming/Slack/GPUCache",
+    "AppData/Roaming/discord/Cache",
+    "AppData/Roaming/discord/Code Cache",
+    "AppData/Roaming/discord/GPUCache",
+    "AppData/Roaming/Code/Cache",
+    "AppData/Roaming/Code/Code Cache",
+    "AppData/Roaming/Code/GPUCache",
+    // large models: offered, but marked Careful (downloading them again is slow)
+    ".ollama/models",
+    ".cache/huggingface/hub",
+];
+
+/// The one place a single file is offered: an installer (`.dmg`, `.pkg`, `.iso`…) kept directly
+/// in `~/Downloads` (top level only), large and untouched for long (see
+/// `dev::downloads_installers`). Only that file, never the folder or anything below it.
+pub const DOWNLOADS: &str = "Downloads";
 
 /// Folder names protected wherever they are (a backup of another home, a mounted disk…): tool
 /// configs, installs, credentials and app data.
@@ -79,7 +175,41 @@ pub fn protected_tree(path: &Path, home: Option<&Path>) -> bool {
 }
 
 fn allowed_cache(path: &Path, home: &Path) -> bool {
-    HOME_CACHE_ALLOW.iter().any(|a| path.starts_with(home.join(a))) || standalone_target(path, home)
+    home_cache_entry(path, home).is_some() || standalone_target(path, home)
+}
+
+/// `pattern` (from [`HOME_CACHE_ALLOW`]) matches the first components of `rel`.
+fn pattern_prefix(rel: &[&str], pattern: &str) -> bool {
+    let pat: Vec<&str> = pattern.split('/').collect();
+    rel.len() >= pat.len()
+        && pat
+            .iter()
+            .zip(rel)
+            .all(|(p, n)| *p == *n || (*p == "*" && !n.starts_with('.') && *n != "\u{FFFD}"))
+}
+
+/// The [`HOME_CACHE_ALLOW`] entry `path` is (or is inside), if any.
+pub fn home_cache_entry(path: &Path, home: &Path) -> Option<&'static str> {
+    let rel = path.strip_prefix(home).ok()?;
+    if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    let rel = names(rel);
+    HOME_CACHE_ALLOW
+        .iter()
+        .copied()
+        .find(|a| pattern_prefix(&rel, a))
+}
+
+/// `path` is exactly one of the [`HOME_CACHE_ALLOW`] folders (a `*` expanded), not inside one.
+pub fn is_home_cache(path: &Path, home: &Path) -> bool {
+    let Ok(rel) = path.strip_prefix(home) else {
+        return false;
+    };
+    let rel = names(rel);
+    HOME_CACHE_ALLOW
+        .iter()
+        .any(|a| a.split('/').count() == rel.len() && pattern_prefix(&rel, a))
 }
 
 /// `~/.cache/<name with "target">` holding a `CACHEDIR.TAG`: a `CARGO_TARGET_DIR`.

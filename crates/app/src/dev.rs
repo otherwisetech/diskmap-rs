@@ -16,7 +16,7 @@ use gpui::*;
 use gpui_component::{Disableable as _, IconName};
 use gpui_component::checkbox::Checkbox;
 use gpui_component::input::{Input, InputState};
-use scan::dev::{self, Artifact, ArtifactKind, Project, Refusal, Report};
+use scan::dev::{self, Artifact, ArtifactKind, Project, Refusal, Report, Risk};
 use scan::{Progress, human};
 use otherwise_link::worktrees;
 use std::collections::HashSet;
@@ -50,6 +50,8 @@ pub struct DevView {
     pub focus: Option<PathBuf>,
     /// Repositories of the Worktrees section that are folded away.
     pub folded: HashSet<PathBuf>,
+    /// Show only projects untouched for [`STALE_DAYS`] or more.
+    pub stale_only: bool,
     generation: u64,
 }
 
@@ -165,6 +167,28 @@ fn days_since(t: i64, now: i64) -> i64 {
     if t <= 0 { i64::MAX } else { ((now - t).max(0)) / 86_400 }
 }
 
+/// The "Only projects untouched 90+ days" filter.
+pub const STALE_DAYS: i64 = 90;
+
+/// The projects listed: all, or with `stale_only` those untouched for [`STALE_DAYS`] days.
+pub fn visible_projects(r: &Report, stale_only: bool, now: i64) -> Vec<&Project> {
+    r.projects
+        .iter()
+        .filter(|p| !stale_only || (p.modified > 0 && days_since(p.modified, now) >= STALE_DAYS))
+        .collect()
+}
+
+/// "Select safe + rebuild": every listed folder whose risk is Safe or Rebuild, never Careful.
+pub fn safe_selection(r: &Report, stale_only: bool, now: i64) -> Vec<PathBuf> {
+    let arts = visible_projects(r, stale_only, now)
+        .into_iter()
+        .flat_map(|p| p.artifacts.iter())
+        .chain(r.caches.iter());
+    arts.filter(|a| a.kind.risk() != Risk::Careful)
+        .map(|a| a.path.clone())
+        .collect()
+}
+
 /// What is ticked when a search finishes: nothing, whatever its age or size. The user picks.
 pub fn default_selection(_: &Report) -> HashSet<PathBuf> {
     HashSet::new()
@@ -190,9 +214,20 @@ fn kind_label(k: ArtifactKind) -> String {
 
 /// The row's category and what happens if it goes ("regenerated when…").
 fn kind_why(k: ArtifactKind) -> String {
-    let category = if k.is_download_cache() || k == ArtifactKind::DerivedData { i18n::t!("app.dev.cat_cache") } else { i18n::t!("app.dev.cat_build") };
     let why = i18n::t!(&format!("app.dev.why.{}", k.id()));
+    if k.risk() == Risk::Careful {
+        return why;
+    }
+    let category = if k.is_download_cache() || k == ArtifactKind::DerivedData { i18n::t!("app.dev.cat_cache") } else { i18n::t!("app.dev.cat_build") };
     format!("{category} · {why}") // i18n-ok: separator
+}
+
+fn risk_label(r: Risk) -> String {
+    match r {
+        Risk::Safe => i18n::t!("app.dev.risk.safe"),
+        Risk::Rebuild => i18n::t!("app.dev.risk.rebuild"),
+        Risk::Careful => i18n::t!("app.dev.risk.careful"),
+    }
 }
 
 fn age(t: i64) -> String {
@@ -215,7 +250,7 @@ impl DiskApp {
         if self.dev.is_none() {
             let text = load_roots().iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
             let roots = cx.new(|cx| InputState::new(window, cx).default_value(text));
-            self.dev = Some(DevView { roots, state: DevState::Ready(Rc::new(Report::default())), selected: HashSet::new(), collapsed: HashSet::new(), known: HashSet::new(), rama: false, confirm: false, running: false, result: None, worktrees: None, focus: None, folded: HashSet::new(), generation: 0 });
+            self.dev = Some(DevView { roots, state: DevState::Ready(Rc::new(Report::default())), selected: HashSet::new(), collapsed: HashSet::new(), known: HashSet::new(), rama: false, confirm: false, running: false, result: None, worktrees: None, focus: None, folded: HashSet::new(), stale_only: false, generation: 0 });
             self.scan_dev(cx);
         }
         cx.notify();
@@ -469,6 +504,23 @@ impl DiskApp {
             list = list.child(note);
         }
         list = list.child(div().text_size(px(13.)).text_color(t.ink_muted).pb(px(6.)).child(i18n::tn!("app.dev.summary", report.projects.len() as u64, builds = human(builds), caches = human(caches))));
+        let stale_only = d.stale_only;
+        let safe = safe_selection(&report, stale_only, now());
+        list = list.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .pb(px(6.))
+                .child(Checkbox::new("dev-stale").checked(stale_only).label(i18n::t!("app.dev.stale_only")).on_click(cx.listener(|this, on: &bool, _, cx| {
+                    if let Some(d) = this.dev.as_mut() {
+                        d.stale_only = *on;
+                    }
+                    cx.notify();
+                })))
+                .child(div().flex_1())
+                .child(ui::outline_button(t, "dev-select-safe").h(px(24.)).px(px(8.)).text_size(px(12.)).child(i18n::t!("app.dev.select_safe")).when(safe.is_empty(), |b| b.opacity(0.4)).on_click(cx.listener(move |this, _, _, cx| this.dev_toggle(safe.clone(), true, cx)))),
+        );
         if report.projects.is_empty() && report.caches.is_empty() {
             list = list.child(div().py(px(30.)).text_center().text_size(px(13.)).text_color(t.ink_muted).child(i18n::t!("app.dev.none")));
         }
@@ -483,13 +535,21 @@ impl DiskApp {
                 .gap(px(8.))
                 .child(Checkbox::new(("dev-art", i)).checked(on).on_click(cx.listener(move |this, on: &bool, _, cx| this.dev_toggle(vec![path.clone()], *on, cx))))
                 .child(div().flex_none().w(px(150.)).text_size(px(12.)).child(kind_label(a.kind)))
+                .child({
+                    let c = match a.kind.risk() {
+                        Risk::Safe => t.ok,
+                        Risk::Rebuild => t.accent,
+                        Risk::Careful => t.warn,
+                    };
+                    div().flex_none().w(px(64.)).child(div().flex_none().px(px(6.)).rounded(px(5.)).bg(c.opacity(0.14)).text_color(c).text_size(px(10.5)).child(risk_label(a.kind.risk())))
+                })
                 .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).text_color(t.ink_muted).child(rel))
                 .child(div().flex_none().w(px(110.)).text_size(px(12.)).text_color(t.ink_muted).child(age(a.modified)))
                 .child(div().flex_none().w(px(80.)).text_right().text_size(px(13.)).child(human(a.bytes)));
             div().flex().flex_col().pl(px(28.)).py(px(2.)).child(line).child(div().pl(px(26.)).text_size(px(11.)).line_height(px(15.)).text_color(t.ink_muted).child(kind_why(a.kind)))
         };
         let mut n = 0usize;
-        for (pi, p) in report.projects.iter().enumerate() {
+        for (pi, p) in visible_projects(&report, d.stale_only, now()).into_iter().enumerate() {
             let paths: Vec<PathBuf> = p.artifacts.iter().map(|a| a.path.clone()).collect();
             let all = paths.iter().all(|x| d.selected.contains(x));
             let open = !d.collapsed.contains(&p.root);
@@ -751,7 +811,7 @@ impl DiskApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{Artifact, ArtifactKind, Project, Report, canonical_report, default_selection, parse_roots, plan, repo_order, unused_in, with_rama_roots, worktree_folders, worktrees};
+    use super::{Artifact, ArtifactKind, Project, Report, canonical_report, default_selection, parse_roots, plan, repo_order, safe_selection, unused_in, visible_projects, with_rama_roots, worktree_folders, worktrees};
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
@@ -795,6 +855,56 @@ mod tests {
 
     fn rrepo(root: &str, name: &str, wts: Vec<worktrees::Worktree>) -> worktrees::Repo {
         worktrees::Repo { root: PathBuf::from(root), name: name.into(), updated_at: String::new(), default_branch: None, reclaimable: 0, link: None, worktrees: wts, shared: vec![] }
+    }
+
+    #[test]
+    fn select_safe_never_takes_careful_and_follows_the_stale_filter() {
+        let now = 1_000 * 86_400;
+        let proj = |root: &str, modified: i64, arts: Vec<Artifact>| Project {
+            root: root.into(),
+            git: false,
+            worktree: false,
+            modified,
+            bytes: arts.iter().map(|a| a.bytes).sum(),
+            artifacts: arts,
+        };
+        let r = Report {
+            projects: vec![
+                proj(
+                    "/c/old",
+                    now - 120 * 86_400,
+                    vec![art("/c/old/target", ArtifactKind::Target, 5, 0)],
+                ),
+                proj(
+                    "/c/new",
+                    now - 86_400,
+                    vec![art("/c/new/node_modules", ArtifactKind::NodeModules, 5, 0)],
+                ),
+            ],
+            caches: vec![
+                art("/h/.npm/_cacache", ArtifactKind::NpmCache, 5, 0),
+                art("/h/.ollama/models", ArtifactKind::OllamaModels, 5, 0),
+                art("/h/Downloads/x.dmg", ArtifactKind::OldInstaller, 5, 0),
+            ],
+        };
+        let all = safe_selection(&r, false, now);
+        assert_eq!(
+            all,
+            [
+                PathBuf::from("/c/old/target"),
+                PathBuf::from("/c/new/node_modules"),
+                PathBuf::from("/h/.npm/_cacache")
+            ]
+        );
+        assert_eq!(
+            safe_selection(&r, true, now),
+            [
+                PathBuf::from("/c/old/target"),
+                PathBuf::from("/h/.npm/_cacache")
+            ]
+        );
+        assert_eq!(visible_projects(&r, true, now).len(), 1);
+        assert!(default_selection(&r).is_empty());
     }
 
     #[test]

@@ -1,4 +1,3 @@
-app.cli.usage = Usage: diskmap [FOLDER]\nOpens diskmap and, if a folder is given, scans it.
 app.menu.quit = Quit diskmap
 app.topbar.open = Choose folder…
 app.topbar.total.one = {size} · {n} file

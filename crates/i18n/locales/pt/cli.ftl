@@ -1,0 +1,23 @@
+# Linha de comando: diskmap scan | dev | clean (sem janela)
+app.cli.usage = Uso:\n  diskmap [PASTA]                      abre o diskmap (e escaneia PASTA)\n  diskmap scan PASTA [--json] [--top N]\n                                       total e as N maiores entradas e arquivos (10 por padrão)\n  diskmap dev [--json] [--root DIR]...\n                                       projetos de desenvolvimento: pastas de build e caches com tamanho, tipo, idade e estado do git\n                                       (padrão: as pastas salvas na visualização Projetos de desenvolvimento)\n  diskmap clean --kind TIPO... [--older-than DIAS] [--root DIR]... [--trash]\n                                       pastas de build e caches desses tipos (projetos sem mudanças há DIAS dias).\n                                       Sem --trash apenas as lista. Com --trash as lista, pergunta s/N\n                                       e as move para a Lixeira, verificando cada pasta de novo.\n                                       Execute sem --kind para ver os tipos.\n\nCódigos de saída: 0 ok, 1 erro, 2 uso incorreto.
+app.cli.error = Erro: {detail}
+app.cli.err_unknown = Argumento desconhecido: {arg}
+app.cli.err_missing_value = {flag} precisa de um valor
+app.cli.err_bad_value = Valor inválido para {flag}: {value}
+app.cli.err_missing_path = diskmap scan precisa de uma pasta
+app.cli.err_unknown_kind = Tipo desconhecido: {kind}
+app.cli.kinds_title = Escolha o que limpar com --kind (repita ou separe com vírgulas):
+app.cli.scan_total.one = {path}: {size} em {n} arquivo
+app.cli.scan_total.other = {path}: {size} em {n} arquivos
+app.cli.scan_entries = Maiores entradas
+app.cli.scan_files = Maiores arquivos
+app.cli.clean_none = Nada corresponde; nada a limpar.
+app.cli.clean_total.one = {n} pasta · {size}
+app.cli.clean_total.other = {n} pastas · {size}
+app.cli.clean_dry_run = Simulação: nada foi movido. Adicione --trash para mover estas pastas para a Lixeira.
+app.cli.clean_no_tty = Nada foi movido: --trash pede confirmação e precisa de um terminal interativo.
+app.cli.clean_confirm.one = Mover {n} pasta ({size}) para a Lixeira? [s/N]
+app.cli.clean_confirm.other = Mover {n} pastas ({size}) para a Lixeira? [s/N]
+app.cli.clean_yes = s,sim,y,yes
+app.cli.clean_cancelled = Cancelado; nada foi movido.
+app.cli.clean_moved = Movido para a Lixeira: {size}  {path}

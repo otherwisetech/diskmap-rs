@@ -111,6 +111,7 @@ mod tests {
         assert_eq!(arg_action("file:///tmp/a%20b"), Action::Scan(PathBuf::from("/tmp/a b")));
         assert_eq!(arg_action("otherwise-diskmap://scan?path=%2FVolumes%2FX"), Action::Scan(PathBuf::from("/Volumes/X")));
         assert_eq!(arg_action("otherwise://diskmap"), Action::Focus);
+        assert_eq!(arg_action("otherwise://diskmap/system"), Action::System);
         assert_eq!(url_action("otherwise://rama/repo?path=/x"), None);
         assert_eq!(url_action("https://example.com"), None);
     }

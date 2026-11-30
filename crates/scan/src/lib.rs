@@ -2,10 +2,12 @@
 //!
 //! - [`walk::scan`] walks a directory in parallel into a [`Tree`] (children sorted by size).
 //! - [`treemap::layout`] turns a subtree into nested squarified [`treemap::Tile`]s.
+pub mod cli;
 pub mod dev;
 pub mod kind;
 pub mod safety;
 pub mod search;
+pub mod system;
 pub mod treemap;
 pub mod tree;
 pub mod walk;

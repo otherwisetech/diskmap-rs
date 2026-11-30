@@ -24,18 +24,43 @@ UI in Spanish, English, Portuguese and French.
   folders under your home folder (or the folders you list) — `target/` of cargo / maven,
   `node_modules/`, `.next/`, Gradle's `.gradle/` and `build/`, Xcode's `DerivedData` — groups
   them by project (the git root above them) with size and when the project last changed, and
-  lists a few exact caches (npm, pnpm, Gradle) and standalone cargo target folders such as
-  `~/.cache/<app>-target`. Each row says what it is and what happens if it goes. **Nothing is
-  pre-selected.** Never offered, by any rule: tool settings and installs (every hidden folder in
+  lists exact regenerable caches that exist on this computer: npm, pnpm, Gradle, Cargo
+  (`~/.cargo/registry/cache`, `registry/src`, `git/checkouts` only), pip, uv, Go
+  (build cache and `~/go/pkg/mod`), Yarn, Bun (`~/.bun/install/cache` only), Playwright and
+  Puppeteer browsers, Homebrew downloads, Xcode device support and simulator caches, browser
+  caches (Chrome, Brave, Edge, Arc, Firefox's `cache2` — never profiles, history or logins),
+  the `Cache` / `Code Cache` / `GPUCache` folders of Slack, Discord and VS Code, Ollama models
+  and Hugging Face's hub, standalone cargo target folders such as `~/.cache/<app>-target`, and
+  old installers (`.dmg`, `.pkg`, `.mpkg`, `.iso`; `.msi`/`.exe` on Windows, `.AppImage`/`.deb`/`.rpm`
+  on Linux) lying directly in `~/Downloads`, over 20 MB and untouched for 30+ days. Each row
+  says what it is, what happens if it goes, and a badge: **safe** (its tool refills it),
+  **rebuild** (the next build or install brings it back) or **careful** (models and installers:
+  slow or manual to get back). **Nothing is pre-selected**; *Select safe + rebuild* ticks every
+  listed row except careful ones, and *Only projects untouched 90+ days* hides recent projects.
+  Never offered, by any rule: tool settings and installs (every hidden folder in
   your home — `~/.config`, `~/.local`, `~/.claude`, `~/.codex`, `~/.opencode`, `~/.vscode-server`,
-  `~/.cargo`, `~/.nvm`, `~/.ssh`… — except those exact caches), `~/Library` (except Xcode's
-  DerivedData and pnpm's store), cloud folders (iCloud Drive, OneDrive, Dropbox…), app bundles,
+  `~/.cargo`, `~/.nvm`, `~/.ssh`, `~/.ollama`… — except those exact caches), `~/Library` (except
+  those exact cache folders), cloud folders (iCloud Drive, OneDrive, Dropbox…), app bundles,
   system folders, whole user folders (Documents, Downloads…) and projects themselves — only build
   folders inside them, and `node_modules` only next to a `package.json`. Cleanup moves the
-  folders to the Trash after listing every path and size and asking a second time; each folder
-  is checked again right before (still that kind of build folder, not protected, not a link,
-  and in a git repository ignored entirely by git). With [rama](https://github.com/otherwisetech/rama-rs)
+  items to the Trash after listing every path and size and asking a second time; each one
+  is checked again right before (still that kind of build folder or that exact cache, not
+  protected, not a link, in a git repository ignored entirely by git; an installer must still be
+  an old, large file directly in Downloads). With [rama](https://github.com/otherwisetech/rama-rs)
   installed, git projects get *Open in rama* and the worktrees rama knows are marked.
+- **System space** (top bar or start screen): the space a scan can't explain, read-only. On
+  macOS: local Time Machine snapshots, swap, a staged macOS update (install it and restart),
+  purgeable space, Docker Desktop's and OrbStack's disk images (allocated vs. maximum size),
+  iPhone/iPad backups (size only), Xcode simulator runtimes and the unified logs; on Linux: swap
+  and the systemd journal. Each has a plain explanation and a command or System Settings path
+  with a *Copy* button; diskmap deletes none of it. Things that don't apply are hidden.
+- **Docker** (in System space, only when `docker` is installed and its daemon answers): what
+  `docker system df` reports, and Docker's own cleanups — build cache (`docker builder prune -a -f`),
+  stopped containers (`docker container prune -f`), unused images (`docker image prune -a -f`,
+  marked *Careful*) and unused volumes (`docker volume prune -a -f`, *Careful*: their data is lost).
+  Nothing is pre-selected; the commands are listed in-app and confirmed again in a native prompt,
+  both saying it **cannot be undone** — Docker deletes them, nothing goes to the Trash. This is
+  diskmap's only permanent delete.
 
 ## Download
 
@@ -100,6 +125,7 @@ Otherwise Technologies' apps share. Everything stays on your computer.
   | `otherwise://diskmap` | brings diskmap to the front |
   | `otherwise://diskmap/scan?path=/Volumes/Backup` | scans that folder or disk (absolute, percent-encoded path) |
   | `otherwise://diskmap/dev` | opens Developer projects |
+  | `otherwise://diskmap/system` | opens System space |
 
   diskmap opens `otherwise://rama/repo?path=…` for *Open in rama*.
 
@@ -128,6 +154,30 @@ is in the app menu and the globe menu; `OTHERWISE_DATA_DIR` points the data root
 [Vcity](https://vcity.io), online stores for businesses; the link only carries
 `utm_source=diskmap`, nothing about you.
 
+## Command line
+
+The `diskmap` binary also runs without a window:
+
+```sh
+diskmap scan ~/Downloads --top 5          # total, the 5 largest entries and largest files
+diskmap scan ~ --json                     # same, as JSON (bytes + human sizes)
+diskmap dev                               # Developer projects: build folders and caches
+diskmap dev --json --root ~/code          # with size, kind, age and git state
+diskmap clean                             # lists the kinds (exit 2)
+diskmap clean --kind node_modules --older-than 30          # dry run: every path and size
+diskmap clean --kind target --kind next --trash            # lists, asks y/N, moves to the Trash
+```
+
+`dev` and `clean` search the folders saved in the Developer projects view (plus rama's worktree
+folders), or only the `--root` folders given. `clean` picks only from what `dev` finds, by kind
+(`target`, `node_modules`, `next`, `gradle`, `gradle_build`, `derived_data`, `standalone_target`,
+`npm_cache`, `pnpm_store`, `gradle_cache`) and, with `--older-than DAYS`, projects unchanged for
+that long (a project whose age is unknown never matches). It never takes a path. Without `--trash`
+nothing is touched; with `--trash` it asks y/N on an interactive terminal (it refuses when stdin
+isn't one; there is no `--yes`), then moves each folder to the Trash after the same checks as the
+app (still a build folder of its project, not a link, not protected, ignored by git). Nothing is
+ever deleted permanently. Exit codes: 0 ok, 1 error (or a folder left alone), 2 wrong usage.
+
 ## Build and run
 
 ```sh
@@ -142,7 +192,7 @@ On macOS, grant **Full Disk Access** (System Settings → Privacy & Security) to
 
 ```
 crates/scan   diskmap-scan: parallel walker, Tree arena, squarified treemap layout, dev build
-              folders (dev.rs) — no UI
+              folders (dev.rs), system space + Docker (system.rs) — no UI
 crates/i18n   diskmap-i18n: embedded catalogs (es, en, pt, fr) and i18n guard tests
 crates/app    `diskmap` desktop app
 ```
