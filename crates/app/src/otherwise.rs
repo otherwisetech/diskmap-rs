@@ -23,6 +23,8 @@ pub enum Action {
     Scan(PathBuf),
     /// Open Developer projects; with a repository rama sent, its worktrees first.
     Dev(Option<PathBuf>),
+    /// Open System space.
+    System,
 }
 
 /// Build folders worth this share of a volume's used space make its low-space alert open
@@ -34,6 +36,9 @@ const DEV_SHARE: f64 = 0.10;
 pub fn action(link: &Link) -> Option<Action> {
     if link.app != APP_ID {
         return None;
+    }
+    if link.at(0) == Some("system") {
+        return Some(Action::System);
     }
     if link.at(0) == Some("dev") {
         return Some(Action::Dev(link.get("repo").map(PathBuf::from).filter(|p| p.is_absolute())));

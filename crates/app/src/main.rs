@@ -13,6 +13,7 @@ mod panel;
 mod services;
 mod settings;
 mod storage;
+mod system;
 mod vcity;
 mod star;
 mod theme;
@@ -104,7 +105,7 @@ fn set_dock_icon() {
 fn scan_path(a: otherwise::Action) -> Option<PathBuf> {
     match a {
         otherwise::Action::Scan(p) => Some(p),
-        otherwise::Action::Focus | otherwise::Action::Dev(_) => None,
+        otherwise::Action::Focus | otherwise::Action::Dev(_) | otherwise::Action::System => None,
     }
 }
 
@@ -150,6 +151,7 @@ fn main() {
         let launched: Vec<otherwise::Action> = std::iter::from_fn(|| inbox.try_recv().ok()).collect();
         let dev_of = |a: &otherwise::Action| if let otherwise::Action::Dev(repo) = a { Some(repo.clone()) } else { None };
         let want_dev = launched.iter().filter_map(dev_of).next_back().or_else(|| initial.as_ref().and_then(dev_of));
+        let want_system = launched.iter().chain(initial.iter()).any(|a| matches!(a, otherwise::Action::System));
         let initial = launched.into_iter().filter_map(scan_path).next_back().or_else(|| initial.clone().and_then(scan_path));
         cx.spawn(async move |cx| {
             let handle = cx
@@ -158,6 +160,9 @@ fn main() {
                         let mut this = app::DiskApp::new(initial, window, cx);
                         if let Some(repo) = want_dev {
                             this.open_dev_at(repo, window, cx);
+                        }
+                        if want_system {
+                            this.open_system(cx);
                         }
                         this
                     });
@@ -171,7 +176,12 @@ fn main() {
                         window.activate_window();
                         let Ok(view) = root.view().clone().downcast::<app::DiskApp>() else { return };
                         if let otherwise::Action::Dev(repo) = action {
-                            view.update(cx, |this, cx| this.open_dev_at(repo, window, cx));
+                            view.update(cx, |this, cx| {
+                                this.close_system(cx);
+                                this.open_dev_at(repo, window, cx);
+                            });
+                        } else if matches!(action, otherwise::Action::System) {
+                            view.update(cx, |this, cx| this.open_system(cx));
                         } else if let Some(path) = scan_path(action) {
                             view.update(cx, |this, cx| this.start_scan(path, window, cx));
                         }
