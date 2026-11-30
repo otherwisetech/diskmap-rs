@@ -1,4 +1,3 @@
-app.cli.usage = Uso: diskmap [PASTA]\nAbre o diskmap e, se uma pasta for indicada, a escaneia.
 app.menu.quit = Sair do diskmap
 app.topbar.open = Escolher pasta…
 app.topbar.total.one = {size} · {n} arquivo

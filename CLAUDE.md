@@ -9,13 +9,16 @@ crates/scan   diskmap-scan: walk::scan → Tree (arena, children sorted by size)
               dev::find → build folders by project + home caches + old Downloads installers,
               each kind with a dev::Risk; dev::delete_with;
               safety::protected = paths never offered for deletion; system::gather = space the treemap
-              can't explain + Docker's `system df` (commands through an injected Runner), system::prune. No UI.
+              can't explain + Docker's `system df` (commands through an injected Runner), system::prune;
+              cli.rs = headless `diskmap scan|dev|clean` parsing, `clean`'s selection (dev::find
+              results only) and JSON. No UI.
 crates/i18n   diskmap-i18n: embedded translation catalogs, t!/tn!/tv! macros, i18n guard tests
 crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = otherwise-link (links,
               About's other apps, low-space Today feed); storage.rs = `<data root>/diskmap/` +
               one-time migration from the old config folder; vcity.rs = Vcity invitation;
-              dev.rs = Developer projects view (selection, two-step cleanup, Open in rama)
-              system.rs = System space view (read-only items with copyable fixes, Docker prune)
+              dev.rs = Developer projects view (selection, two-step cleanup, Open in rama);
+              system.rs = System space view (read-only items with copyable fixes, Docker prune);
+              cli.rs = the subcommands' translated output, y/N on a TTY, then delete_with + Trash
 ```
 
 ## Rules
@@ -30,7 +33,8 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
   after an in-app list of the commands and a native prompt, both saying it cannot be undone.
   Everything else in System space is read-only (diskmap shows commands, never runs them); tests
   pass a fake `system::Runner` and never run docker. Developer projects' cleanup lists every path and
-  size in-app, then a native prompt, then `scan::dev::delete_with` (the app passes
+  size in-app, then a native prompt (`diskmap clean --trash`: lists in the terminal, then y/N on a
+  TTY only, never `--yes`), then `scan::dev::delete_with` (the app passes
   `trash::delete`) re-checks protection, kind, symlinks, containment in the project (or the exact
   home cache path) and, in git repositories, that git ignores everything in it. Tests pass a
   plain remove on temp dirs; never the real home or Trash.

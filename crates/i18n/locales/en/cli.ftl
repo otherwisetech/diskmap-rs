@@ -1,0 +1,23 @@
+# Command line: diskmap scan | dev | clean (no window)
+app.cli.usage = Usage:\n  diskmap [FOLDER]                     open diskmap (and scan FOLDER)\n  diskmap scan FOLDER [--json] [--top N]\n                                       total and the N largest entries and files (default 10)\n  diskmap dev [--json] [--root DIR]...\n                                       developer projects: build folders and caches with size, kind, age and git state\n                                       (default: the folders saved in the Developer projects view)\n  diskmap clean --kind KIND... [--older-than DAYS] [--root DIR]... [--trash]\n                                       build folders and caches of those kinds (projects unchanged for DAYS days).\n                                       Without --trash it only lists them. With --trash it lists them, asks y/N\n                                       and moves them to the Trash, checking each folder again.\n                                       Run without --kind to see the kinds.\n\nExit codes: 0 ok, 1 error, 2 wrong usage.
+app.cli.error = Error: {detail}
+app.cli.err_unknown = Unknown argument: {arg}
+app.cli.err_missing_value = {flag} needs a value
+app.cli.err_bad_value = Invalid value for {flag}: {value}
+app.cli.err_missing_path = diskmap scan needs a folder
+app.cli.err_unknown_kind = Unknown kind: {kind}
+app.cli.kinds_title = Choose what to clean with --kind (repeat it or separate with commas):
+app.cli.scan_total.one = {path}: {size} in {n} file
+app.cli.scan_total.other = {path}: {size} in {n} files
+app.cli.scan_entries = Largest entries
+app.cli.scan_files = Largest files
+app.cli.clean_none = Nothing matches; nothing to clean.
+app.cli.clean_total.one = {n} folder · {size}
+app.cli.clean_total.other = {n} folders · {size}
+app.cli.clean_dry_run = Dry run: nothing was moved. Add --trash to move these folders to the Trash.
+app.cli.clean_no_tty = Nothing was moved: --trash asks for confirmation and needs an interactive terminal.
+app.cli.clean_confirm.one = Move {n} folder ({size}) to the Trash? [y/N]
+app.cli.clean_confirm.other = Move {n} folders ({size}) to the Trash? [y/N]
+app.cli.clean_yes = y,yes
+app.cli.clean_cancelled = Cancelled; nothing was moved.
+app.cli.clean_moved = Moved to the Trash: {size}  {path}

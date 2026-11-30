@@ -154,6 +154,30 @@ is in the app menu and the globe menu; `OTHERWISE_DATA_DIR` points the data root
 [Vcity](https://vcity.io), online stores for businesses; the link only carries
 `utm_source=diskmap`, nothing about you.
 
+## Command line
+
+The `diskmap` binary also runs without a window:
+
+```sh
+diskmap scan ~/Downloads --top 5          # total, the 5 largest entries and largest files
+diskmap scan ~ --json                     # same, as JSON (bytes + human sizes)
+diskmap dev                               # Developer projects: build folders and caches
+diskmap dev --json --root ~/code          # with size, kind, age and git state
+diskmap clean                             # lists the kinds (exit 2)
+diskmap clean --kind node_modules --older-than 30          # dry run: every path and size
+diskmap clean --kind target --kind next --trash            # lists, asks y/N, moves to the Trash
+```
+
+`dev` and `clean` search the folders saved in the Developer projects view (plus rama's worktree
+folders), or only the `--root` folders given. `clean` picks only from what `dev` finds, by kind
+(`target`, `node_modules`, `next`, `gradle`, `gradle_build`, `derived_data`, `standalone_target`,
+`npm_cache`, `pnpm_store`, `gradle_cache`) and, with `--older-than DAYS`, projects unchanged for
+that long (a project whose age is unknown never matches). It never takes a path. Without `--trash`
+nothing is touched; with `--trash` it asks y/N on an interactive terminal (it refuses when stdin
+isn't one; there is no `--yes`), then moves each folder to the Trash after the same checks as the
+app (still a build folder of its project, not a link, not protected, ignored by git). Nothing is
+ever deleted permanently. Exit codes: 0 ok, 1 error (or a folder left alone), 2 wrong usage.
+
 ## Build and run
 
 ```sh

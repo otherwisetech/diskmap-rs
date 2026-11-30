@@ -1,4 +1,3 @@
-app.cli.usage = Uso: diskmap [CARPETA]\nAbre diskmap y, si se indica una carpeta, la escanea.
 app.menu.quit = Salir de diskmap
 app.topbar.open = Elegir carpeta…
 app.topbar.total.one = {size} · {n} archivo
