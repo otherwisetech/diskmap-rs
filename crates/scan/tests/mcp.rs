@@ -218,3 +218,30 @@ fn without_a_scan_or_report_the_agent_is_told() {
     let mut gone = Server::new(d.path().join("missing.json"), None);
     assert_eq!(call(&mut gone, "overview", json!({}))["isError"], true);
 }
+
+#[test]
+fn careful_kinds_are_never_candidates() {
+    let d = tempfile::tempdir().unwrap();
+    let home = dev::canonical(d.path()).unwrap().join("home");
+    write(&home.join(".cargo/registry/cache/x.crate"), 40_000);
+    write(&home.join(".ollama/models/blobs/x"), 90_000);
+    write(&home.join("Downloads/Old-1.0.dmg"), 60_000);
+    let session = dev::canonical(d.path()).unwrap().join("session");
+    fs::create_dir_all(session.join("inbox")).unwrap();
+    let tree = scan::scan(&home, &Options::default(), &Progress::default()).unwrap();
+    let report = Report {
+        projects: vec![],
+        caches: vec![
+            art(home.join(".cargo/registry/cache"), ArtifactKind::CargoRegistry, 40_000),
+            art(home.join(".ollama/models"), ArtifactKind::OllamaModels, 90_000),
+            art(home.join("Downloads/Old-1.0.dmg"), ArtifactKind::OldInstaller, 60_000),
+        ],
+    };
+    let s = snapshot::snapshot_json(&home, Some(snapshot::scan_json(&tree)), Some(snapshot::dev_json(&report, &HashMap::new())), false, 1_700_000_000);
+    fs::write(session.join("snapshot.json"), s).unwrap();
+    let mut srv = Server::new(session.join("snapshot.json"), Some(session.join("inbox")));
+    let c = call(&mut srv, "cleanup_candidates", json!({}))["structuredContent"].clone();
+    assert_eq!(paths(&c, "candidates"), vec![home.join(".cargo/registry/cache").display().to_string()], "models and installers are the user's call");
+    let p = call(&mut srv, "propose_trash", json!({"paths": [home.join(".ollama/models").display().to_string(), home.join("Downloads/Old-1.0.dmg").display().to_string()]}));
+    assert_eq!(p["isError"], true);
+}

@@ -58,7 +58,7 @@ crates/app    `diskmap` desktop app (GPUI + gpui-component); otherwise.rs = othe
   (`agent::make_session_dir`, 0700) once a session asked for it: the pruned scan and the Dev
   projects report with git state; it never writes or deletes anything. `--propose --inbox <dir>` adds
   `propose_trash`, which accepts only `cleanup_candidates` (report entries `safety::protected`
-  allows); the window shows an Aplicar / Rechazar card listing every folder, re-checks with
+  allows, never a `Risk::Careful` kind: models, device support and old installers stay the user's call); the window shows an Aplicar / Rechazar card listing every folder, re-checks with
   `dev::delete_with` and moves to the Trash. Agent-facing text is English with `// i18n-ok`;
   tests use synthetic snapshots in temp dirs (`crates/scan/tests/mcp.rs`).
 - The scanner never follows symlinks and counts hard links once; keep it that way.
