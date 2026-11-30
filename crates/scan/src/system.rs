@@ -135,7 +135,7 @@ impl ItemKind {
             ItemKind::DockerImage | ItemKind::OrbStackImage => Some("docker system df"),
             ItemKind::IosBackups => None,
             ItemKind::SimulatorRuntimes => Some("xcrun simctl runtime list"),
-            ItemKind::UnifiedLogs => Some("sudo log erase --all"),
+            ItemKind::UnifiedLogs => None,
             ItemKind::Journal => Some("sudo journalctl --vacuum-size=200M"),
         }
     }
