@@ -61,6 +61,13 @@ UI in Spanish, English, Portuguese and French.
   Nothing is pre-selected; the commands are listed in-app and confirmed again in a native prompt,
   both saying it **cannot be undone** — Docker deletes them, nothing goes to the Trash. This is
   diskmap's only permanent delete.
+- **Assistant** (⌘J): your own Claude Code, Codex, opencode or a local Ollama model, docked next
+  to the map, reading what diskmap found (the biggest folders and files, space by type, developer
+  projects with age and git state) through `diskmap mcp`. Try "What is filling up my disk?" or
+  "What can I delete safely?". It can only propose moving regenerable build folders and caches to
+  the Trash, as a card you accept; never settings, installs, cloud folders, personal files or
+  projects, and nothing is pre-selected. Folder names and paths it reads go to the provider you
+  chose.
 
 ## Download
 

@@ -5,7 +5,9 @@
 pub mod cli;
 pub mod dev;
 pub mod kind;
+pub mod mcp;
 pub mod safety;
+pub mod snapshot;
 pub mod search;
 pub mod system;
 pub mod treemap;
